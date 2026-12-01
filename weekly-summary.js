@@ -2,24 +2,10 @@
   'use strict';
 
   function createWorkoutStreakSummary(weeklyMinutes = {}, thresholdMinutes = 15) {
-    const order = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday'
-    ];
-
-    const activeDays = order.filter(day => Number(weeklyMinutes?.[day] || 0) >= thresholdMinutes);
-    const totalMinutes = order.reduce((sum, day) => sum + (Number(weeklyMinutes?.[day]) || 0), 0);
-
-    return {
-      activeDaysCount: activeDays.length,
-      activeDays,
-      totalMinutes
-    };
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const activeDays = days.filter(day => Number(weeklyMinutes?.[day] || 0) >= thresholdMinutes);
+    const totalMinutes = days.reduce((sum, day) => sum + (Number(weeklyMinutes?.[day]) || 0), 0);
+    return { activeDaysCount: activeDays.length, activeDays, totalMinutes };
   }
 
   function renderWeeklyStreakBadge(weeklyMinutes = {}, thresholdMinutes = 15) {
@@ -27,8 +13,21 @@
     return `<span class="streak-badge">${summary.activeDaysCount}/7 Active Days • ${summary.totalMinutes} mins/wk</span>`;
   }
 
+  function verifyStreakBadgeRender(badgeElement, expectedText) {
+    if (!badgeElement) {
+      return { ok: false, reason: 'Badge element not found in DOM' };
+    }
+    const actualText = String(badgeElement.textContent || '').trim();
+    return {
+      ok: actualText === expectedText,
+      actualText,
+      expectedText
+    };
+  }
+
   window.createWorkoutStreakSummary = createWorkoutStreakSummary;
   window.renderWeeklyStreakBadge = renderWeeklyStreakBadge;
+  window.verifyStreakBadgeRender = verifyStreakBadgeRender;
 
   function injectWeeklySummary() {
     const modal = document.querySelector('#modalRoot .modal');
@@ -39,7 +38,7 @@
     try {
       state = JSON.parse(localStorage.getItem('fitpulse_app_state_v1') || '{}');
     } catch {
-      // Display the empty weekly summary if stored data is unreadable.
+      // Use an empty summary if local data cannot be read.
     }
 
     const summary = createWorkoutStreakSummary(state.weeklyMinutes || {});
@@ -51,6 +50,16 @@
       <h3>Weekly workout summary</h3>
       ${renderWeeklyStreakBadge(state.weeklyMinutes || {})}
       <p class="sub">Active days (15+ min): ${summary.activeDays.length ? summary.activeDays.join(', ') : 'None yet'}</p>`;
+
+    const badge = section.querySelector('.streak-badge');
+    const expected = `${summary.activeDaysCount}/7 Active Days • ${summary.totalMinutes} mins/wk`;
+    const verification = verifyStreakBadgeRender(badge, expected);
+    if (!verification.ok) {
+      section.dataset.badgeVerification = 'failed';
+      console.warn('FitPulse streak badge did not render as expected.', verification);
+    } else {
+      section.dataset.badgeVerification = 'passed';
+    }
     profileForm.after(section);
   }
 
