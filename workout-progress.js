@@ -3,12 +3,13 @@
   const STORAGE_KEY = 'fitpulse_app_state_v1';
 
   // Keep the profile, steps, hydration and personal records while clearing
-  // only today's workout calories and completed-set checklists.
+  // only today's workout calories, completed sets and per-set logs.
   function resetWorkoutProgress(state) {
     return {
       ...state,
       workoutCaloriesToday: 0,
-      completedSets: {}
+      completedSets: {},
+      setLogs: {}
     };
   }
 
@@ -24,7 +25,7 @@
     button.dataset.resetWorkoutProgress = 'true';
     button.textContent = 'Reset workout progress only';
     button.style.marginTop = '8px';
-    button.title = 'Clears today’s workout calories and all completed-set checkmarks; keeps profile and other data.';
+    button.title = 'Clears today’s workout calories, completed sets and per-set logs; keeps profile and other data.';
     button.addEventListener('click', () => {
       let state;
       try {
@@ -33,7 +34,7 @@
         window.alert('Could not read saved FitPulse data.');
         return;
       }
-      if (!window.confirm('Reset workout calories and completed sets? Your profile, steps, water, workout history and records will stay.')) return;
+      if (!window.confirm('Reset workout calories, set checklists and set logs? Your profile, steps, water and workout history will stay.')) return;
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(resetWorkoutProgress(state)));
         window.location.reload();
