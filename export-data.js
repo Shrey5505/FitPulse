@@ -45,42 +45,119 @@
     document.body.appendChild(link);
     link.click();
     link.remove();
-    // Defer revocation so browsers have time to start the download.
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  window.exportFitPulseData = exportFitPulseData;
+  function importFitPulseJsonBackup(file, currentState, validateBackupObject) {
+    return new Promise((resolve, reject) => {
+      if (!file) {
+        reject(new Error('No file selected'));
+        return;
+      }
 
-  function injectExportControls() {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          if (typeof validateBackupObject === 'function' && !validateBackupObject(parsed)) {
+            reject(new Error('Invalid backup format'));
+            return;
+          }
+
+          const nextState = {
+            ...currentState,
+            profile: parsed.profile ?? currentState.profile,
+            healthSyncAllowed: Boolean(parsed.health?.healthSyncAllowed),
+            steps: Number(parsed.health?.steps ?? currentState.steps) || 0,
+            stepGoal: Number(parsed.health?.stepGoal ?? currentState.stepGoal) || 10000,
+            workoutCaloriesToday: Number(parsed.health?.workoutCaloriesToday ?? 0) || 0,
+            waterGlasses: Number(parsed.health?.waterGlasses ?? 0) || 0,
+            waterGoal: Number(parsed.health?.waterGoal ?? 8) || 8,
+            weeklyMinutes: {
+              ...currentState.weeklyMinutes,
+              ...(parsed.weeklyMinutes || {})
+            },
+            completedSets: parsed.completedSets || {},
+            setLogs: parsed.setLogs || {}
+          };
+          resolve(nextState);
+        } catch (error) {
+          reject(error);
+        }
+      };
+      reader.onerror = () => reject(reader.error || new Error('File read failed'));
+      reader.readAsText(file);
+    });
+  }
+
+  window.exportFitPulseData = exportFitPulseData;
+  window.importFitPulseJsonBackup = importFitPulseJsonBackup;
+
+  function injectDataControls() {
     const modal = document.querySelector('#modalRoot .modal');
-    if (!modal || !modal.querySelector('#profileForm') || modal.querySelector('[data-export-controls]')) return;
+    if (!modal || !modal.querySelector('#profileForm') || modal.querySelector('[data-data-controls]')) return;
 
     const section = document.createElement('section');
     section.className = 'card';
-    section.dataset.exportControls = 'true';
+    section.dataset.dataControls = 'true';
     section.style.marginTop = '14px';
-    section.innerHTML = '<h3>Export your data</h3><p class="sub">Download a local backup of your profile and activity, or export set logs as CSV.</p><div class="actions"><button class="btn" type="button" data-export-format="json">Export JSON backup</button><button class="btn" type="button" data-export-format="csv">Export set logs CSV</button></div>';
+    section.innerHTML = `
+      <h3>Backup & restore</h3>
+      <p class="sub">Download your profile and activity, export set logs, or restore from a FitPulse JSON backup.</p>
+      <div class="actions">
+        <button class="btn" type="button" data-export-format="json">Export JSON backup</button>
+        <button class="btn" type="button" data-export-format="csv">Export set logs CSV</button>
+      </div>
+      <div class="actions" style="align-items:center;margin-top:12px">
+        <input type="file" accept=".json,application/json" data-import-file aria-label="Choose FitPulse JSON backup">
+        <button class="btn primary" type="button" data-import-backup>Import JSON backup</button>
+      </div>`;
     modal.querySelector('#profileForm').after(section);
   }
 
   document.addEventListener('click', event => {
-    const button = event.target.closest('[data-export-format]');
-    if (!button) return;
-    let state;
-    try {
-      state = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    } catch {
-      window.alert('Could not read saved FitPulse data for export.');
+    const exportButton = event.target.closest('[data-export-format]');
+    if (exportButton) {
+      let state;
+      try {
+        state = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        exportFitPulseData(state, exportButton.dataset.exportFormat);
+      } catch {
+        window.alert('Could not create the FitPulse export. Please try again.');
+      }
       return;
     }
-    try {
-      exportFitPulseData(state, button.dataset.exportFormat);
-    } catch {
-      window.alert('Could not create the FitPulse export. Please try again.');
+
+    const importButton = event.target.closest('[data-import-backup]');
+    if (!importButton) return;
+    const file = document.querySelector('[data-import-file]')?.files?.[0];
+    if (!file) {
+      window.alert('Choose a FitPulse JSON backup file first.');
+      return;
     }
+
+    let currentState;
+    try {
+      currentState = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    } catch {
+      window.alert('Could not read the current FitPulse data.');
+      return;
+    }
+
+    importFitPulseJsonBackup(file, currentState, window.validateBackupObject)
+      .then(nextState => {
+        if (!window.confirm('Import this backup? Profile, health totals, weekly minutes and set logs will be restored; other existing history and preferences will be kept.')) return;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+          window.location.reload();
+        } catch {
+          window.alert('Could not save the imported backup. Check available browser storage and try again.');
+        }
+      })
+      .catch(error => window.alert(`Backup import failed: ${error.message || 'Invalid backup file.'}`));
   });
 
-  const observer = new MutationObserver(injectExportControls);
+  const observer = new MutationObserver(injectDataControls);
   observer.observe(document.documentElement, { childList: true, subtree: true });
-  document.addEventListener('DOMContentLoaded', injectExportControls);
+  document.addEventListener('DOMContentLoaded', injectDataControls);
 })();
