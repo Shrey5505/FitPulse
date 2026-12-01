@@ -22,7 +22,13 @@
     };
   }
 
+  function renderWeeklyStreakBadge(weeklyMinutes = {}, thresholdMinutes = 15) {
+    const summary = createWorkoutStreakSummary(weeklyMinutes, thresholdMinutes);
+    return `<span class="streak-badge">${summary.activeDaysCount}/7 Active Days • ${summary.totalMinutes} mins/wk</span>`;
+  }
+
   window.createWorkoutStreakSummary = createWorkoutStreakSummary;
+  window.renderWeeklyStreakBadge = renderWeeklyStreakBadge;
 
   function injectWeeklySummary() {
     const modal = document.querySelector('#modalRoot .modal');
@@ -43,7 +49,7 @@
     section.style.marginTop = '14px';
     section.innerHTML = `
       <h3>Weekly workout summary</h3>
-      <p class="sub">${summary.activeDaysCount} active ${summary.activeDaysCount === 1 ? 'day' : 'days'} this week · ${summary.totalMinutes} total minutes</p>
+      ${renderWeeklyStreakBadge(state.weeklyMinutes || {})}
       <p class="sub">Active days (15+ min): ${summary.activeDays.length ? summary.activeDays.join(', ') : 'None yet'}</p>`;
     profileForm.after(section);
   }
