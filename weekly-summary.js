@@ -14,9 +14,7 @@
   }
 
   function verifyStreakBadgeRender(badgeElement, expectedText) {
-    if (!badgeElement) {
-      return { ok: false, reason: 'Badge element not found in DOM' };
-    }
+    if (!badgeElement) return { ok: false, reason: 'Badge element not found in DOM' };
     const actualText = String(badgeElement.textContent || '').trim();
     return { ok: actualText === expectedText, actualText, expectedText };
   }
@@ -25,7 +23,6 @@
     const badgeResult = typeof verifyStreakBadgeRender === 'function'
       ? verifyStreakBadgeRender(badgeElement, expectedText)
       : { ok: false, reason: 'Verifier missing' };
-
     return {
       verifiedAt: new Date().toISOString(),
       hasProfile: Boolean(state?.profile?.name),
@@ -34,10 +31,22 @@
     };
   }
 
+  function summarizeFitPulseReleaseReadiness(state, postVerifyResult) {
+    const badgeOk = Boolean(postVerifyResult?.badgeResult?.ok);
+    const hasProfile = Boolean(postVerifyResult?.hasProfile);
+    const hasSetLogs = Boolean(postVerifyResult?.hasSetLogs);
+    return {
+      ready: badgeOk && hasProfile && hasSetLogs,
+      checkedAt: new Date().toISOString(),
+      checks: { hasProfile, hasSetLogs, badgeOk }
+    };
+  }
+
   window.createWorkoutStreakSummary = createWorkoutStreakSummary;
   window.renderWeeklyStreakBadge = renderWeeklyStreakBadge;
   window.verifyStreakBadgeRender = verifyStreakBadgeRender;
   window.runFitPulsePostVerifyCheck = runFitPulsePostVerifyCheck;
+  window.summarizeFitPulseReleaseReadiness = summarizeFitPulseReleaseReadiness;
 
   function injectWeeklySummary() {
     const modal = document.querySelector('#modalRoot .modal');
@@ -63,10 +72,14 @@
 
     const badge = section.querySelector('.streak-badge');
     const expected = `${summary.activeDaysCount}/7 Active Days • ${summary.totalMinutes} mins/wk`;
-    const report = runFitPulsePostVerifyCheck(state, badge, expected, verifyStreakBadgeRender);
-    section.dataset.badgeVerification = report.badgeResult.ok ? 'passed' : 'failed';
-    section.dataset.postVerifyReport = JSON.stringify(report);
-    if (!report.badgeResult.ok) console.warn('FitPulse streak badge did not render as expected.', report.badgeResult);
+    const postVerifyResult = runFitPulsePostVerifyCheck(state, badge, expected, verifyStreakBadgeRender);
+    const readiness = summarizeFitPulseReleaseReadiness(state, postVerifyResult);
+    section.dataset.badgeVerification = postVerifyResult.badgeResult.ok ? 'passed' : 'failed';
+    section.dataset.releaseReady = String(readiness.ready);
+    section.dataset.releaseChecks = JSON.stringify(readiness.checks);
+    if (!postVerifyResult.badgeResult.ok) {
+      console.warn('FitPulse streak badge did not render as expected.', postVerifyResult.badgeResult);
+    }
     profileForm.after(section);
   }
 
