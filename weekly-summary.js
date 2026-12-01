@@ -18,16 +18,26 @@
       return { ok: false, reason: 'Badge element not found in DOM' };
     }
     const actualText = String(badgeElement.textContent || '').trim();
+    return { ok: actualText === expectedText, actualText, expectedText };
+  }
+
+  function runFitPulsePostVerifyCheck(state, badgeElement, expectedText, verifyStreakBadgeRender) {
+    const badgeResult = typeof verifyStreakBadgeRender === 'function'
+      ? verifyStreakBadgeRender(badgeElement, expectedText)
+      : { ok: false, reason: 'Verifier missing' };
+
     return {
-      ok: actualText === expectedText,
-      actualText,
-      expectedText
+      verifiedAt: new Date().toISOString(),
+      hasProfile: Boolean(state?.profile?.name),
+      hasSetLogs: Boolean(state?.setLogs && typeof state.setLogs === 'object'),
+      badgeResult
     };
   }
 
   window.createWorkoutStreakSummary = createWorkoutStreakSummary;
   window.renderWeeklyStreakBadge = renderWeeklyStreakBadge;
   window.verifyStreakBadgeRender = verifyStreakBadgeRender;
+  window.runFitPulsePostVerifyCheck = runFitPulsePostVerifyCheck;
 
   function injectWeeklySummary() {
     const modal = document.querySelector('#modalRoot .modal');
@@ -53,13 +63,10 @@
 
     const badge = section.querySelector('.streak-badge');
     const expected = `${summary.activeDaysCount}/7 Active Days • ${summary.totalMinutes} mins/wk`;
-    const verification = verifyStreakBadgeRender(badge, expected);
-    if (!verification.ok) {
-      section.dataset.badgeVerification = 'failed';
-      console.warn('FitPulse streak badge did not render as expected.', verification);
-    } else {
-      section.dataset.badgeVerification = 'passed';
-    }
+    const report = runFitPulsePostVerifyCheck(state, badge, expected, verifyStreakBadgeRender);
+    section.dataset.badgeVerification = report.badgeResult.ok ? 'passed' : 'failed';
+    section.dataset.postVerifyReport = JSON.stringify(report);
+    if (!report.badgeResult.ok) console.warn('FitPulse streak badge did not render as expected.', report.badgeResult);
     profileForm.after(section);
   }
 
